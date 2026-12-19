@@ -1,0 +1,7 @@
+QWERTY US symbol mapping for the Cantos mode
+Adapted from Unexpected Keyboard by Julow and contributors.
+https://github.com/Julow/Unexpected-Keyboard/blob/master/srcs/layouts/latn_qwerty_us.xml
+
+The qwerty-us.tsv data uses the upstream GNU General Public License version 3.
+See ../dictionaries/GPL-3.0.txt. The tabular format, additional accents and
+editing shortcuts are adaptations for Trama.

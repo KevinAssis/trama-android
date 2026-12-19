@@ -1,0 +1,3 @@
+# Preserve formatting in upstream dictionary and license files.
+dictionaries/** -whitespace
+assets/dictionaries/*.txt -whitespace

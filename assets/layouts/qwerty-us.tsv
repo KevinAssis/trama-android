@@ -1,0 +1,29 @@
+# QWERTY US symbol mapping derived from Unexpected Keyboard. See NOTICE.txt.
+# Key, northwest, northeast, southwest, southeast (tab-separated).
+q	\0	1	\0	@escape
+w	~	2	@	\0
+e	!	3	#	€
+r	\0	4	$	\0
+t	\0	5	%	\0
+y	\0	6	^	@redo
+u	\0	7	&	\0
+i	\0	8	*	\0
+o	\0	9	(	)
+p	\0	0	\0	\0
+a	\t	`	\0	\0
+s	\0	\0	@accent:5	ª
+d	\0	\0	@accent:1	º
+f	@accent:2	\0	@accent:0	\0
+g	\0	-	_	\0
+h	\0	=	+	\0
+j	\0	\0	{	}
+k	\0	\0	[	]
+l	\0	|	\\	\0
+z	@accent:4	\0	\0	@undo
+x	\0	\0	\0	@cut
+c	@accent:6	<	.	@copy
+v	\0	>	,	@paste
+b	\0	?	/	\0
+n	@accent:3	:	;	\0
+m	\0	"	'	\0
+⌫	\0	@forward	@eraseWord	@forwardWord
