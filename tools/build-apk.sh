@@ -5,7 +5,7 @@ sdk=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}
 platform="$sdk/platforms/android-36/android.jar"
 build_tools="$sdk/build-tools/36.0.0"
 out=build/apk
-apk=dist/trama-0.3.3.apk
+apk=dist/trama-0.4.0.apk
 mkdir -p "$out" dist
 work=$(mktemp -d "$out/work.XXXXXX")
 trap 'rm -rf "$work"' EXIT

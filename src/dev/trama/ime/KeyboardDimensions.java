@@ -9,6 +9,19 @@ final class KeyboardDimensions {
 
     private KeyboardDimensions() {}
 
+    static final class Heights {
+        int typing, bottom, suggestions, modes;
+
+        Heights() { this(DEFAULT_TYPING, DEFAULT_BOTTOM, DEFAULT_SUGGESTIONS, DEFAULT_MODES); }
+
+        Heights(int typing, int bottom, int suggestions, int modes) {
+            this.typing = typing;
+            this.bottom = bottom;
+            this.suggestions = suggestions;
+            this.modes = modes;
+        }
+    }
+
     static int typingFromLegacyHeight(int total) {
         return Math.round(total * .75f);
     }

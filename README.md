@@ -16,17 +16,19 @@ O APK do release usa a mesma assinatura das versões anteriores da Trama. A inst
 | Modo | Gesto |
 | --- | --- |
 | **QWERTY** | Toque nas letras ou deslize pelas teclas de uma palavra. Escolha outra leitura do gesto na faixa de sugestões. Segure uma vogal para ver os acentos. |
-| **Cantos** | Toque para usar o caractere central ou arraste para a diagonal indicada na tecla. No padrão, o ponto e copiar estão no `c`, e a vírgula e colar estão no `v`. Em **Digitação**, personalize o centro e as diagonais das letras e da pontuação, além das diagonais do ⌫. As posições aceitam caracteres, sequências Unicode e atalhos. |
+| **Cantos** | Toque para usar o caractere central ou arraste para a diagonal indicada na tecla. No padrão, o ponto e copiar estão no `c`, e a vírgula e colar estão no `v`. Em **Digitação**, personalize o centro e as diagonais das letras e da pontuação, além das diagonais do ⌫. As posições aceitam caracteres, sequências Unicode e atalhos. Você pode atribuir setas, avanço por palavra, Shift, Ctrl, Alt, Meta e Fn ou selecionar F1 a F12 diretamente. |
 | **Radial** | Os caracteres aparecem ao redor de quatro linhas. Deslize do centro até um alvo e volte ou solte para confirmar. Também é possível girar entre os setores. O lado e o número de setores cruzados determinam a seleção. |
 | **Adaptativo** | Toque nos alvos ou arraste de um caractere ao próximo. Uma mudança de direção ou breve parada ajuda a confirmar um alvo no traçado. Cruze a seta de uma lateral para trocar de página durante o gesto. As posições ficam estáveis enquanto o dedo está na tela. |
 
 No **Adaptativo**, o espaço pode aparecer como alvo flutuante ou no centro. Com o alvo flutuante, o círculo indica a página. Escolhendo o centro, toque nele ou selecione-o no traçado para inserir espaço. Também é possível habilitar espaço ao soltar o dedo.
 
-O toque no **⌫** apaga um caractere atrás. No modo Cantos, **↙** apaga a palavra anterior, **↗** apaga o caractere à frente e **↘** apaga a palavra à frente. Habilite essas diagonais nos demais modos pelo ajuste **Diagonais do ⌫ nos outros modos**. O botão **⋯** abre as ferramentas de edição e a sigla na faixa de sugestões alterna **PT+EN**, **PT** e **EN**.
+O toque no **⌫** apaga um caractere atrás. Segure o ⌫ ou mantenha o dedo na diagonal de exclusão para repetir. Em QWERTY e Cantos, o ⌫ e o Shift usam a altura da área de digitação. No modo Cantos, **↙** apaga a palavra anterior, **↗** apaga o caractere à frente e **↘** apaga a palavra à frente. Habilite essas diagonais nos demais modos pelo ajuste **Diagonais do ⌫ nos outros modos**. O botão **⋯** abre as ferramentas de edição e a sigla na faixa de sugestões alterna **PT+EN**, **PT** e **EN**.
+
+Em **Cantos**, Ctrl, Alt, Meta e Fn ficam armados até a próxima tecla compatível. Fn combina com **1 a 0**, **-** e **=** para enviar **F1 a F12**. Os atalhos chegam ao aplicativo que está recebendo a digitação. O comportamento de cada combinação depende desse aplicativo.
 
 ## Ajustes e aprendizado
 
-- Em **Digitação**, ajuste separadamente a altura das teclas, da fileira inferior, das sugestões e da barra de modos. A prévia acompanha os ajustes de fonte, afastamento e trilha.
+- Em **Digitação**, use os botões da prévia para escolher o modo que quer ajustar. Cada modo guarda suas próprias alturas para teclas, fileira inferior, sugestões e barra de modos. A prévia acompanha os ajustes de fonte, afastamento e trilha.
 - **Maiúscula automática no início de frase** começa habilitada em campos de texto comuns. Ela aciona o Shift no início do texto, em uma nova linha e depois de pontuação de fim de frase. **Voltar à página principal depois de digitar** é opcional e sai da página extra após inserir um caractere, ao fim do gesto.
 - O histórico é compartilhado entre os quatro modos. Usar QWERTY ou Cantos alimenta o Adaptativo. Em **Aprendizado**, **Peso do uso recente** ajusta a influência das contagens recentes sobre as sugestões. **Mobilidade do modo adaptativo** controla quanto os alvos se reorganizam. Valores baixos favorecem posições mais estáveis.
 - Em **Aparência**, há dezoito temas e um editor com prévia para personalizar cores, bordas, arredondamento e as cores de toque e arraste.
@@ -35,7 +37,7 @@ As sugestões combinam os léxicos iniciais com frequências de uso e contagens 
 
 ## Privacidade e backup
 
-O aplicativo opera offline. Campos protegidos e campos que desabilitam o aprendizado personalizado ficam fora do histórico. **Exportar backup** grava um JSON no local escolhido pelo seletor de arquivos do Android. O arquivo contém configurações, temas, teclas personalizadas, dicionário pessoal e aprendizado, incluindo palavras e sequências aprendidas. **Restaurar backup** substitui o perfil após confirmação.
+A digitação e o aprendizado funcionam offline. Ao abrir a Trama ou usar o teclado, o app consulta o release estável no GitHub em segundo plano. Se houver um APK oficial mais recente, aparece um botão para abri-lo diretamente no GitHub e baixar pelo navegador. A consulta envia apenas a requisição de versão do release. Campos protegidos e campos que desabilitam o aprendizado personalizado ficam fora do histórico. **Exportar backup** grava um JSON no local escolhido pelo seletor de arquivos do Android. O arquivo contém configurações, temas, teclas personalizadas, dicionário pessoal e aprendizado, incluindo palavras e sequências aprendidas. **Restaurar backup** substitui o perfil após confirmação.
 
 ## Compilar
 

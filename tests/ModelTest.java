@@ -153,6 +153,26 @@ public final class ModelTest {
         check(!Capitalization.sentenceStart("Olá, "), "keep case after comma");
         check(!Capitalization.sentenceStart("Início da pa"), "keep case within a word");
 
+        String update = "https://github.com/" + UpdateRelease.REPOSITORY
+            + "/releases/download/v0.4.10/trama-0.4.10.apk";
+        check(UpdateRelease.newer("0.4.9", "v0.4.10", "trama-0.4.10.apk", update) != null,
+            "versions use numeric comparison");
+        check(UpdateRelease.newer("0.4.10", "v0.4.10", "trama-0.4.10.apk", update) == null,
+            "installed release has no update");
+        check(UpdateRelease.newer("0.4.11", "v0.4.10", "trama-0.4.10.apk", update) == null,
+            "older release has no update");
+        check(UpdateRelease.newer("0.4.9", "v0.4.10-beta", "trama-0.4.10.apk", update) == null,
+            "prereleases are excluded");
+        check(UpdateRelease.newer("0.4.9", "v0.4.10", "other.apk", update) == null,
+            "update requires the official APK filename");
+        check(UpdateRelease.newer("0.4.9", "v0.4.10", "trama-0.4.10.apk", update + "?other") == null,
+            "update requires the exact GitHub download URL");
+        check(Corners.validBinding(CornerAction.WORD_LEFT.value) && Corners.validBinding(CornerAction.CTRL.value),
+            "navigation and modifiers persist in custom corners");
+        check(CornerAction.functionFor("1") == CornerAction.F1 && CornerAction.functionFor("=") == CornerAction.F12,
+            "Fn maps the full F1–F12 range");
+        check(CornerAction.functionFor("ç") == null, "Fn leaves unrelated characters available");
+
         checkSwipe(pt, "voce", "você");
         checkSwipe(pt, "casa", "casa");
         checkSwipe(en, "helo", "hello");

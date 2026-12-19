@@ -43,7 +43,8 @@ final class Corners {
 
     static boolean validBinding(String binding) {
         if (binding.isEmpty()) return true;
-        if (actionIndex(binding) >= 0 || clipboard(binding) || ESCAPE.equals(binding) || accent(binding) >= 0)
+        if (actionIndex(binding) >= 0 || CornerAction.find(binding) != null || clipboard(binding)
+            || ESCAPE.equals(binding) || UNDO.equals(binding) || REDO.equals(binding) || accent(binding) >= 0)
             return true;
         if (!binding.startsWith(LITERAL) || binding.length() > 8_192) return false;
         String text = binding.substring(LITERAL.length());
@@ -122,6 +123,8 @@ final class Corners {
     static String label(String binding) {
         int action = actionIndex(binding);
         if (action >= 0) return LABELS[action];
+        CornerAction shortcut = CornerAction.find(binding);
+        if (shortcut != null) return shortcut.label;
         int accent = accent(binding);
         if (accent >= 0) return "◌" + MARKS.charAt(accent);
         if (ESCAPE.equals(binding)) return "Esc";
@@ -137,9 +140,13 @@ final class Corners {
     static String description(String binding) {
         int action = actionIndex(binding);
         if (action >= 0) return DESCRIPTIONS[action];
+        CornerAction shortcut = CornerAction.find(binding);
+        if (shortcut != null) return shortcut.description;
         if (COPY.equals(binding)) return "Copiar";
         if (PASTE.equals(binding)) return "Colar";
         if (CUT.equals(binding)) return "Recortar";
+        if (UNDO.equals(binding)) return "Desfazer";
+        if (REDO.equals(binding)) return "Refazer";
         return label(binding);
     }
 }

@@ -11,6 +11,7 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.KeyCharacterMap;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
@@ -28,8 +29,12 @@ import java.util.concurrent.Executors;
 public final class TramaIme extends InputMethodService implements KeyboardSurface.Listener {
     private static final String[] LANGUAGE_LABELS = {"PT+EN", "PT", "EN"};
     private Profile profile;
+    private ReleaseUpdates updates;
     private volatile Lexicon portuguese, english;
     private LinearLayout root, modes, strip;
+    private final Runnable updateListener = () -> {
+        if (modes != null && isInputViewShown()) rebuildModes();
+    };
     private KeyboardSurface surface;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable update = this::refreshSuggestions;
@@ -45,6 +50,8 @@ public final class TramaIme extends InputMethodService implements KeyboardSurfac
     @Override public void onCreate() {
         super.onCreate();
         profile = Profile.get(this);
+        updates = ReleaseUpdates.get(this);
+        updates.observe(updateListener);
         profile.setKeyboardListener(() -> applyProfile(false));
         var loader = Executors.newSingleThreadExecutor();
         loader.execute(() -> {
@@ -82,8 +89,8 @@ public final class TramaIme extends InputMethodService implements KeyboardSurfac
         strip = new LinearLayout(this);
         strip.setGravity(Gravity.CENTER_VERTICAL);
         surface = new KeyboardSurface(this, this);
-        root.addView(modes, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(profile.state.modesHeight)));
-        root.addView(strip, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(profile.state.suggestionsHeight)));
+        root.addView(modes, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(profile.state.heights().modes)));
+        root.addView(strip, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(profile.state.heights().suggestions)));
         root.addView(surface);
         applyProfile(true);
         return root;
@@ -116,6 +123,7 @@ public final class TramaIme extends InputMethodService implements KeyboardSurfac
     @Override public void onStartInputView(EditorInfo editor, boolean restarting) {
         super.onStartInputView(editor, restarting);
         applyProfile(false);
+        updates.check();
     }
 
     @Override public void onFinishInputView(boolean finishingInput) {
@@ -137,6 +145,7 @@ public final class TramaIme extends InputMethodService implements KeyboardSurfac
 
     @Override public void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        updates.removeObserver(updateListener);
         profile.setKeyboardListener(null);
         profile.flush();
         super.onDestroy();
@@ -151,19 +160,20 @@ public final class TramaIme extends InputMethodService implements KeyboardSurfac
     private void applyProfile(boolean resetPage) {
         if (surface == null) return;
         Profile.State state = profile.state;
+        KeyboardDimensions.Heights heights = state.heights();
         Palette palette = state.palette();
         int kind = inputType & InputType.TYPE_MASK_CLASS;
         boolean numeric = kind == InputType.TYPE_CLASS_NUMBER || kind == InputType.TYPE_CLASS_PHONE
             || kind == InputType.TYPE_CLASS_DATETIME;
         modes.setVisibility(numeric ? View.GONE : View.VISIBLE);
         root.setBackgroundColor(palette.colors[0]);
-        int typingHeight = KeyboardDimensions.fitTyping(state.typingHeight,
-            getResources().getConfiguration().screenHeightDp, state.bottomHeight,
-            state.suggestionsHeight, numeric ? 0 : state.modesHeight);
-        modes.getLayoutParams().height = dp(state.modesHeight);
-        strip.getLayoutParams().height = dp(state.suggestionsHeight);
+        int typingHeight = KeyboardDimensions.fitTyping(heights.typing,
+            getResources().getConfiguration().screenHeightDp, heights.bottom,
+            heights.suggestions, numeric ? 0 : heights.modes);
+        modes.getLayoutParams().height = dp(heights.modes);
+        strip.getLayoutParams().height = dp(heights.suggestions);
         surface.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(typingHeight) + dp(state.bottomHeight)));
+            dp(typingHeight) + dp(heights.bottom)));
         surface.setEditor(privateField, inputType);
         surface.configure(state, resetPage);
         refreshCapitalization();
@@ -189,6 +199,14 @@ public final class TramaIme extends InputMethodService implements KeyboardSurfac
             rebuildModes();
             refreshStrip();
         }).setContentDescription("Ferramentas do teclado");
+        UpdateRelease release = updates.available();
+        if (release != null) {
+            TextView download = chip(modes, "↓", true, .65f, 17,
+                () -> ReleaseUpdates.openDownload(this, release));
+            String description = "Trama " + release.version + " disponível. Baixar APK";
+            download.setContentDescription(description);
+            download.setTooltipText(description);
+        }
         chip(modes, "⚙", false, .68f, 16, () -> {
             Intent intent = new Intent(this, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(intent);
@@ -296,7 +314,7 @@ public final class TramaIme extends InputMethodService implements KeyboardSurfac
         button.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         button.setImageDrawable(ClipboardIcons.icon(action, profile.state.palette().colors[9]));
         button.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        int vertical = dp(Math.max(3, Math.min(8, (profile.state.suggestionsHeight - 18) / 2)));
+        int vertical = dp(Math.max(3, Math.min(8, (profile.state.heights().suggestions - 18) / 2)));
         button.setPadding(dp(8), vertical, dp(8), vertical);
         button.setOnClickListener(view -> key(action));
         strip.addView(button, new LinearLayout.LayoutParams(dp(39), ViewGroup.LayoutParams.MATCH_PARENT));
@@ -321,7 +339,7 @@ public final class TramaIme extends InputMethodService implements KeyboardSurfac
         }
         if (action != null) label.setOnClickListener(view -> action.run());
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight);
-        int barHeight = row == modes ? profile.state.modesHeight : profile.state.suggestionsHeight;
+        int barHeight = row == modes ? profile.state.heights().modes : profile.state.heights().suggestions;
         int margin = dp(barHeight < 33 ? 1 : 3);
         params.setMargins(dp(2), margin, dp(2), margin);
         row.addView(label, params);
@@ -348,6 +366,40 @@ public final class TramaIme extends InputMethodService implements KeyboardSurfac
         if (surface == null) return;
         boolean enabled = profile.state.autoCaps && !privateField && !codeField;
         surface.setAutomaticShift(enabled && Capitalization.sentenceStart(before), enabled ? before : null);
+    }
+
+    @Override public void shortcut(String value, int modifiers) {
+        InputConnection connection = getCurrentInputConnection();
+        if (connection == null) return;
+        finalizeSwipe();
+        finishDraft(before());
+        CornerAction action = CornerAction.find(value);
+        if (action != null && action.androidKey != null) {
+            int keyCode = KeyEvent.keyCodeFromString("KEYCODE_" + action.androidKey);
+            if (action == CornerAction.WORD_LEFT || action == CornerAction.WORD_RIGHT)
+                modifiers |= KeyEvent.META_CTRL_ON;
+            sendShortcutKey(connection, keyCode, modifiers);
+        } else if (value.codePointCount(0, value.length()) == 1) {
+            KeyEvent[] keys = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
+                .getEvents(value.toLowerCase(Locale.ROOT).toCharArray());
+            if (keys != null) {
+                for (KeyEvent key : keys) {
+                    if (key.getAction() == KeyEvent.ACTION_DOWN && !KeyEvent.isModifierKey(key.getKeyCode()))
+                        sendShortcutKey(connection, key.getKeyCode(), modifiers | key.getMetaState());
+                }
+            }
+        }
+        scheduleSuggestions();
+    }
+
+    private void sendShortcutKey(InputConnection connection, int keyCode, int modifiers) {
+        if (keyCode == KeyEvent.KEYCODE_UNKNOWN) return;
+        long time = android.os.SystemClock.uptimeMillis();
+        int flags = KeyEvent.FLAG_SOFT_KEYBOARD | KeyEvent.FLAG_KEEP_TOUCH_MODE;
+        connection.sendKeyEvent(new KeyEvent(time, time, KeyEvent.ACTION_DOWN, keyCode, 0, modifiers,
+            KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags));
+        connection.sendKeyEvent(new KeyEvent(time, time, KeyEvent.ACTION_UP, keyCode, 0, modifiers,
+            KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags));
     }
 
     @Override public void key(String value) {

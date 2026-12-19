@@ -10,6 +10,7 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.HapticFeedbackConstants;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -27,6 +28,7 @@ final class KeyboardSurface extends View {
 
     interface Listener {
         void key(String value);
+        default void shortcut(String value, int modifiers) { key(value); }
         void swipe(List<Predictor.Point> points, boolean uppercase);
         List<String> adaptive();
     }
@@ -65,6 +67,8 @@ final class KeyboardSurface extends View {
     private boolean shifted;
     private boolean automaticShift;
     private boolean automaticShiftDismissed;
+    private int shortcutModifiers;
+    private boolean functionPending;
     private String capitalizationContext;
     private boolean returnPending;
     private boolean caps;
@@ -86,12 +90,14 @@ final class KeyboardSurface extends View {
     private String longVariants;
     private List<String> adaptiveTokens;
     private int accessibilityFocus = View.NO_ID;
+    private String repeatedKey;
     private final Runnable repeatDelete = new Runnable() {
         @Override public void run() {
-            if (pressed == null || !DELETE.equals(pressed.value) || pointer < 0 || dragged) return;
-            trigger(DELETE);
+            if (pointer < 0 || repeatedKey == null) return;
+            String action = repeatedKey;
+            trigger(action);
             deleteRepeated = true;
-            postDelayed(this, 55);
+            postDelayed(this, Corners.ERASE_WORD.equals(action) || Corners.FORWARD_WORD.equals(action) ? 125 : 55);
         }
     };
     private final Runnable openVariants = () -> {
@@ -137,6 +143,8 @@ final class KeyboardSurface extends View {
         shifted = caps = automaticShift = automaticShiftDismissed = false;
         shiftTime = -1;
         capitalizationContext = null;
+        shortcutModifiers = 0;
+        functionPending = false;
         deadAccent = -1;
     }
 
@@ -197,7 +205,7 @@ final class KeyboardSurface extends View {
         choices.clear();
         radialTargets.clear();
         if (config == null || getWidth() == 0 || getHeight() == 0) return;
-        bottomHeight = Math.min(dp(config.bottomHeight), Math.max(1, getHeight() - 3));
+        bottomHeight = Math.min(dp(config.heights().bottom), Math.max(1, getHeight() - 3));
         typingHeight = getHeight() - bottomHeight;
         rowHeight = typingHeight / 3f;
         if (numberType != 0) numberPad();
@@ -240,8 +248,7 @@ final class KeyboardSurface extends View {
             }
         }
         add(SHIFT, caps ? "⇪" : "⇧", 0, 2 * rowHeight, 1.5f * width, rowHeight, null);
-        float deleteHeight = Math.min(rowHeight, bottomHeight);
-        addDelete(8.5f * width, 2 * rowHeight + (rowHeight - deleteHeight) / 2, 1.5f * width, deleteHeight);
+        addDelete(8.5f * width, 2 * rowHeight, 1.5f * width, rowHeight);
         bottom(new String[]{SYMBOLS, ",", " ", ".", ENTER},
             new String[]{"?123", ",", "Espaço", ".", "↵"}, new float[]{1.5f, 1, 5, 1, 1.5f});
     }
@@ -416,7 +423,7 @@ final class KeyboardSurface extends View {
         }
         for (Key key : keys) {
             boolean pressedKey = (key == pressed && (!dragged || corner >= 0))
-                || (SHIFT.equals(key.value) && (page == 0 || config.mode > Layouts.FLICKS) && uppercase());
+                || modifierActive(key.value);
             drawKey(canvas, key, pressedKey, !pressedKey && key == current, false);
         }
         for (Key key : choices)
@@ -484,8 +491,9 @@ final class KeyboardSurface extends View {
             float offset = Math.max(dp(3), paint.measureText(hint) / 2 + dp(2));
             float cx = i % 2 == 0 ? box.left + offset : box.right - offset;
             float cy = i < 2 ? box.top + cornerSize * .65f : box.bottom - cornerSize * .65f;
-            text(canvas, hint, cx, cy, hintSize, hintColor,
-                (pressed == key && corner == i) || (deadAccent >= 0 && Corners.accent(binding) == deadAccent));
+            text(canvas, hint, cx, cy, hintSize, modifierActive(binding) ? palette.colors[4] : hintColor,
+                (pressed == key && corner == i) || modifierActive(binding)
+                    || (deadAccent >= 0 && Corners.accent(binding) == deadAccent));
         }
     }
 
@@ -561,7 +569,7 @@ final class KeyboardSurface extends View {
                 pending = selection.update(pressed, (float) Math.hypot(x - hubX, y - hubY), true, dp(4));
             }
             if (config.trace) trace.add(new Predictor.Point(x, y));
-            if (pressed != null && DELETE.equals(pressed.value)) postDelayed(repeatDelete, 390);
+            armRepeat(pressed == null ? null : pressed.value);
             if (config.mode <= Layouts.FLICKS && pressed != null && pressed.value.length() == 1)
                 postDelayed(openVariants, ViewConfiguration.getLongPressTimeout());
             if (canGlide()) addGlide(x, y);
@@ -632,17 +640,30 @@ final class KeyboardSurface extends View {
             return;
         }
         if (canGlide() && movement > dp(8)) addGlide(x, y);
-        if (pressed == null || pressed.corners == null) return;
+        if (pressed == null || pressed.corners == null) {
+            if (dragged && pressed != null && !pressed.box.contains(x, y)) armRepeat(null);
+            return;
+        }
         float threshold = dp(9 + config.flick * .19f);
         boolean diagonal = Math.abs(dx) > threshold * .47f && Math.abs(dy) > threshold * .47f;
         boolean balanced = Math.min(Math.abs(dx), Math.abs(dy)) > .32f * Math.max(Math.abs(dx), Math.abs(dy));
         if (movement >= threshold && diagonal && balanced) {
             corner = (dy > 0 ? 2 : 0) + (dx > 0 ? 1 : 0);
             rejected = pressed.corners[corner] == null;
+            armRepeat(pressed.corners[corner]);
         } else {
             corner = -1;
-            rejected = movement > threshold && current != pressed;
+            rejected = movement > threshold && !pressed.box.contains(x, y);
+            armRepeat(!dragged || pressed.box.contains(x, y) ? pressed.value : null);
         }
+    }
+
+    private void armRepeat(String value) {
+        String action = value != null && (DELETE.equals(value) || Corners.actionIndex(value) >= 0) ? value : null;
+        if (java.util.Objects.equals(action, repeatedKey)) return;
+        removeCallbacks(repeatDelete);
+        repeatedKey = action;
+        if (action != null) postDelayed(repeatDelete, 390);
     }
 
     private boolean fieldDragAllowed() {
@@ -795,8 +816,45 @@ final class KeyboardSurface extends View {
         if (glide.isEmpty() || glide.get(glide.size() - 1).distance(point) >= .12) glide.add(point);
     }
 
+    private static int modifier(CornerAction action) {
+        if (action == CornerAction.CTRL) return KeyEvent.META_CTRL_ON;
+        if (action == CornerAction.ALT) return KeyEvent.META_ALT_ON;
+        if (action == CornerAction.META) return KeyEvent.META_META_ON;
+        return 0;
+    }
+
+    private boolean modifierActive(String value) {
+        CornerAction action = CornerAction.find(value);
+        if (action == CornerAction.SHIFT) return (page == 0 || config.mode > Layouts.FLICKS) && uppercase();
+        return action == CornerAction.FN ? functionPending : (shortcutModifiers & modifier(action)) != 0;
+    }
+
+    private void sendShortcut(String value) {
+        int modifiers = shortcutModifiers | (shifted ? KeyEvent.META_SHIFT_ON : 0);
+        shortcutModifiers = 0;
+        functionPending = false;
+        shifted = false;
+        shiftTime = -1;
+        listener.shortcut(value, modifiers);
+        refreshCase();
+    }
+
     private void trigger(String value) {
         if (value == null || value.isEmpty() || HUB.equals(value)) return;
+        CornerAction shortcut = CornerAction.find(value);
+        int mod = modifier(shortcut);
+        if (mod != 0 || shortcut == CornerAction.FN) {
+            if (mod != 0) shortcutModifiers ^= mod;
+            else functionPending = !functionPending;
+            invalidate();
+            haptic();
+            return;
+        }
+        if (shortcut != null && shortcut.androidKey != null) {
+            sendShortcut(value);
+            haptic();
+            return;
+        }
         int accent = Corners.accent(value);
         if (accent >= 0) {
             if (deadAccent == accent) {
@@ -851,8 +909,16 @@ final class KeyboardSurface extends View {
         } else {
             boolean letter = value.codePointCount(0, value.length()) == 1
                 && Character.isLetter(value.codePointAt(0));
-            if (value.startsWith("@") && value.length() > 1) listener.key(value);
-            else sendText(value, letter, letter);
+            if (value.startsWith("@") && value.length() > 1) {
+                listener.key(value);
+            } else {
+                String literal = value.startsWith(Corners.LITERAL) ? value.substring(Corners.LITERAL.length()) : value;
+                CornerAction function = functionPending ? CornerAction.functionFor(literal) : null;
+                functionPending = false;
+                if (function != null || shortcutModifiers != 0)
+                    sendShortcut(function == null ? literal : function.value);
+                else sendText(value, letter, letter);
+            }
         }
         haptic();
     }
@@ -909,7 +975,7 @@ final class KeyboardSurface extends View {
 
     private void stopGesture() {
         removeCallbacks(openVariants);
-        removeCallbacks(repeatDelete);
+        armRepeat(null);
         pointer = -1;
         pressed = current = pending = null;
         dragged = rejected = edge = enteredHub = emitted = releaseEligible = deleteRepeated = false;
@@ -1035,8 +1101,8 @@ final class KeyboardSurface extends View {
             case PREVIOUS: return "Página anterior";
             case " ": return "Espaço";
             default:
-                return Corners.actionIndex(key.value) >= 0 || Corners.clipboard(key.value)
-                    ? Corners.description(key.value) : key.label;
+                return Corners.actionIndex(key.value) >= 0 || CornerAction.find(key.value) != null
+                    || Corners.clipboard(key.value) ? Corners.description(key.value) : key.label;
         }
     }
 

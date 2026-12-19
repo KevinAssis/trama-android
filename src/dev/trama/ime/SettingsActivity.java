@@ -39,6 +39,11 @@ public final class SettingsActivity extends Activity {
     private static final int EXPORT = 201, IMPORT = 202;
     private static final int INK = 0xff172f29, MUTED = 0xff49635b, BACKGROUND = 0xfff3f6f1;
     private Profile profile;
+    private int shownMode = -1;
+    private ReleaseUpdates updates;
+    private LinearLayout updateNotice;
+    private TextView updateLabel;
+    private final Runnable updateListener = this::refreshUpdateNotice;
     private LinearLayout layout, card;
     private TextView activation;
     private ScrollView scroll;
@@ -55,11 +60,25 @@ public final class SettingsActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         profile = Profile.get(this);
+        updates = ReleaseUpdates.get(this);
         render();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        updates.observe(updateListener);
+        refreshUpdateNotice();
+        updates.check();
+    }
+
+    @Override protected void onStop() {
+        updates.removeObserver(updateListener);
+        super.onStop();
     }
 
     @Override protected void onResume() {
         super.onResume();
+        if (shownMode != profile.state.mode) render();
         updateActivation();
         refreshPreview(false);
     }
@@ -72,6 +91,7 @@ public final class SettingsActivity extends Activity {
     private void render() {
         int position = scroll == null ? 0 : scroll.getScrollY();
         Profile.State state = profile.state;
+        shownMode = state.mode;
         LinearLayout screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
         screen.setBackgroundColor(BACKGROUND);
@@ -113,17 +133,21 @@ public final class SettingsActivity extends Activity {
         heroButton(actions, "Selecionar Trama", () -> getSystemService(InputMethodManager.class)
             .showInputMethodPicker());
 
+        addUpdateNotice();
         section("Digitação");
         selector("Modo inicial", new String[]{"QWERTY", "Cantos", "Radial", "Adaptativo"},
             state.mode, value -> { state.mode = value; refreshPreview(true); });
+        KeyboardDimensions.Heights heights = state.heights();
+        info("Alturas de " + (state.mode == Layouts.ADAPTIVE ? "Adaptativo" : Layouts.MODES[state.mode])
+            + ". Use os botões da prévia para ajustar outro modo.");
         slider("Altura da área de digitação", KeyboardDimensions.MIN_TYPING, KeyboardDimensions.MAX_TYPING,
-            state.typingHeight, " dp", value -> state.typingHeight = value);
+            heights.typing, " dp", value -> heights.typing = value);
         slider("Altura da fileira inferior", KeyboardDimensions.MIN_BOTTOM, KeyboardDimensions.MAX_BOTTOM,
-            state.bottomHeight, " dp", value -> state.bottomHeight = value);
+            heights.bottom, " dp", value -> heights.bottom = value);
         slider("Altura das sugestões", KeyboardDimensions.MIN_BAR, KeyboardDimensions.MAX_BAR,
-            state.suggestionsHeight, " dp", value -> state.suggestionsHeight = value);
+            heights.suggestions, " dp", value -> heights.suggestions = value);
         slider("Altura da barra de modos", KeyboardDimensions.MIN_BAR, KeyboardDimensions.MAX_BAR,
-            state.modesHeight, " dp", value -> state.modesHeight = value);
+            heights.modes, " dp", value -> heights.modes = value);
         slider("Tamanho dos caracteres", 11, 32, state.fontSize, " dp", value -> state.fontSize = value);
         slider("Afastamento no Radial e Adaptativo", 0, 22, state.spacing, " dp", value -> state.spacing = value);
         toggle("Mostrar trilha dos gestos", state.trace, value -> state.trace = value);
@@ -169,10 +193,34 @@ public final class SettingsActivity extends Activity {
         info("O arquivo leva o dicionário pessoal, o aprendizado, os temas e os ajustes. Escolha uma pasta no seletor do Android.");
         action("Exportar backup", this::exportBackup);
         action("Restaurar backup", this::importBackup);
-        TextView footer = text("Trama 0.3.3  ·  PT-BR e EN-US  ·  Funciona offline", 13, MUTED, false);
+        TextView footer = text("Trama 0.4.0  ·  PT-BR e EN-US  ·  Digitação offline", 13, MUTED, false);
         footer.setPadding(dp(4), dp(14), 0, 0);
         layout.addView(footer);
         if (position > 0) scroll.post(() -> scroll.scrollTo(0, position));
+    }
+
+    private void addUpdateNotice() {
+        updateNotice = new LinearLayout(this);
+        updateNotice.setGravity(Gravity.CENTER_VERTICAL);
+        updateNotice.setPadding(dp(14), dp(4), dp(8), dp(4));
+        updateNotice.setBackground(background(0xffdcefe4, 14));
+        updateLabel = text("", 15, INK, true);
+        updateNotice.addView(updateLabel, new LinearLayout.LayoutParams(0, -2, 1));
+        updateNotice.addView(button("Baixar APK", () -> {
+            UpdateRelease release = updates.available();
+            if (release != null) ReleaseUpdates.openDownload(this, release);
+        }));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(12);
+        layout.addView(updateNotice, params);
+        refreshUpdateNotice();
+    }
+
+    private void refreshUpdateNotice() {
+        if (updateNotice == null) return;
+        UpdateRelease release = updates.available();
+        if (release != null) updateLabel.setText("Trama " + release.version + " disponível");
+        updateNotice.setVisibility(release == null ? View.GONE : View.VISIBLE);
     }
 
     private View previewPanel() {
@@ -252,10 +300,11 @@ public final class SettingsActivity extends Activity {
     private void refreshPreview(boolean reset) {
         if (preview == null) return;
         Profile.State state = profile.state;
-        int height = dp(state.typingHeight) + dp(state.bottomHeight);
+        KeyboardDimensions.Heights heights = state.heights();
+        int height = dp(heights.typing) + dp(heights.bottom);
         float scale = KeyboardDimensions.previewScale(getResources().getConfiguration().screenHeightDp);
-        previewModes.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(state.modesHeight * scale)));
-        previewSuggestions.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(state.suggestionsHeight * scale)));
+        previewModes.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(heights.modes * scale)));
+        previewSuggestions.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(heights.suggestions * scale)));
         previewFrame.setLayoutParams(new LinearLayout.LayoutParams(-1, Math.round(height * scale)));
         preview.setLayoutParams(new FrameLayout.LayoutParams(-1, height));
         preview.setScaleY(scale);
@@ -315,6 +364,20 @@ public final class SettingsActivity extends Activity {
                 if (sampleCursor < sampleText.length()) sampleCursor = sampleText.offsetByCodePoints(sampleCursor, 1);
                 sampleSelected = false;
                 break;
+            case "@wordLeft":
+                sampleCursor -= Deletion.wordLength(sampleText.subSequence(0, sampleCursor), false);
+                sampleSelected = false;
+                break;
+            case "@wordRight":
+                sampleCursor += Deletion.wordLength(sampleText.subSequence(sampleCursor, sampleText.length()), true);
+                sampleSelected = false;
+                break;
+            case "@home": sampleCursor = sampleText.lastIndexOf("\n", sampleCursor - 1) + 1; break;
+            case "@end":
+                int newline = sampleText.indexOf("\n", sampleCursor);
+                sampleCursor = newline < 0 ? sampleText.length() : newline;
+                break;
+            case "@tab": insertSample("\t"); break;
             case KeyboardSurface.ENTER: insertSample("\n"); break;
             case KeyboardSurface.ALL: sampleSelected = true; break;
             case KeyboardSurface.COPY: if (sampleSelected) sampleClipboard = sampleText.toString(); break;
@@ -363,9 +426,14 @@ public final class SettingsActivity extends Activity {
         String[] keys = Corners.KEYS.split("");
         Spinner key = dialogSelector(panel, "Tecla", keys);
         Spinner slot = dialogSelector(panel, "Posição", Corners.POSITIONS);
-        Spinner kind = dialogSelector(panel, "Conteúdo",
-            new String[]{"Padrão", "Ocultar", "Texto Unicode", Corners.DESCRIPTIONS[0],
-                Corners.DESCRIPTIONS[1], Corners.DESCRIPTIONS[2], "Pontos de código (U+…)"});
+        ArrayList<String> actions = new ArrayList<>(java.util.Arrays.asList(Corners.ACTIONS));
+        for (CornerAction action : CornerAction.values()) actions.add(action.value);
+        java.util.Collections.addAll(actions, Corners.COPY, Corners.CUT, Corners.PASTE,
+            Corners.UNDO, Corners.REDO, Corners.ESCAPE);
+        ArrayList<String> types = new ArrayList<>(java.util.Arrays.asList(
+            "Padrão", "Ocultar", "Texto Unicode", "Pontos de código (U+…)"));
+        for (String action : actions) types.add(Corners.description(action));
+        Spinner kind = dialogSelector(panel, "Conteúdo", types.toArray(new String[0]));
         EditText unicode = edit("Cole ou digite o caractere ou a sequência");
         unicode.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
             | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -378,8 +446,8 @@ public final class SettingsActivity extends Activity {
             String value = profile.state.corners.get(Corners.id(letter, index));
             String label = Corners.description(Corners.binding(profile.state.corners, letter, index));
             current.setText(label.isEmpty() ? "Posição vazia" : "Na tecla: " + label);
-            int action = value == null ? -1 : Corners.actionIndex(value);
-            kind.setSelection(value == null ? 0 : value.isEmpty() ? 1 : action >= 0 ? 3 + action : 2);
+            int action = actions.indexOf(value);
+            kind.setSelection(value == null ? 0 : value.isEmpty() ? 1 : action >= 0 ? 4 + action : 2);
             unicode.setText(value != null && value.startsWith(Corners.LITERAL)
                 ? value.substring(Corners.LITERAL.length()) : "");
         };
@@ -387,8 +455,8 @@ public final class SettingsActivity extends Activity {
         onSelected(slot, readSlot);
         onSelected(kind, () -> {
             int selected = kind.getSelectedItemPosition();
-            unicode.setVisibility(selected == 2 || selected == 6 ? View.VISIBLE : View.GONE);
-            unicode.setHint(selected == 6 ? "U+1F600 ou U+0061 U+0301" : "Cole ou digite o caractere ou a sequência");
+            unicode.setVisibility(selected == 2 || selected == 3 ? View.VISIBLE : View.GONE);
+            unicode.setHint(selected == 3 ? "U+1F600 ou U+0061 U+0301" : "Cole ou digite o caractere ou a sequência");
         });
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Personalizar Cantos")
             .setView(panel).setPositiveButton("Salvar posição", null).setNegativeButton("Fechar", null).create();
@@ -396,11 +464,11 @@ public final class SettingsActivity extends Activity {
             int content = kind.getSelectedItemPosition();
             String binding;
             try {
-                if (content == 6) binding = Corners.LITERAL + Corners.decodePoints(unicode.getText().toString());
+                if (content == 3) binding = Corners.LITERAL + Corners.decodePoints(unicode.getText().toString());
                 else if (content == 2) binding = Corners.LITERAL + unicode.getText();
                 else if (content == 0) binding = null;
                 else if (content == 1) binding = "";
-                else binding = Corners.ACTIONS[content - 3];
+                else binding = actions.get(content - 4);
             } catch (IllegalArgumentException error) {
                 unicode.setError(error.getMessage());
                 return;
@@ -637,7 +705,7 @@ public final class SettingsActivity extends Activity {
         themePreview.configure(current, true);
         themePreview.setPivotY(0);
         themePreview.setScaleY(.45f);
-        int themePreviewHeight = dp(current.typingHeight) + dp(current.bottomHeight);
+        int themePreviewHeight = dp(current.heights().typing) + dp(current.heights().bottom);
         themeFrame.addView(themePreview, new FrameLayout.LayoutParams(-1, themePreviewHeight));
         themePanel.addView(themeFrame, new LinearLayout.LayoutParams(-1, Math.round(themePreviewHeight * .45f)));
         themePanel.addView(pane, new LinearLayout.LayoutParams(-1, 0, 1));

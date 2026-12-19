@@ -37,10 +37,13 @@ final class Profile {
         int recent = 35;
         int adaptive = 30;
         int flick = 52;
-        int typingHeight = KeyboardDimensions.DEFAULT_TYPING;
-        int bottomHeight = KeyboardDimensions.DEFAULT_BOTTOM;
-        int suggestionsHeight = KeyboardDimensions.DEFAULT_SUGGESTIONS;
-        int modesHeight = KeyboardDimensions.DEFAULT_MODES;
+        final KeyboardDimensions.Heights[] modeHeights = {
+            new KeyboardDimensions.Heights(), new KeyboardDimensions.Heights(),
+            new KeyboardDimensions.Heights(), new KeyboardDimensions.Heights()
+        };
+
+        KeyboardDimensions.Heights heights() { return modeHeights[mode]; }
+
         int tools = 0;
         int fontSize = 20;
         int spacing = 8;
@@ -123,11 +126,15 @@ final class Profile {
     JSONObject snapshot() {
         State s = state;
         try {
+            JSONArray heights = new JSONArray();
+            for (KeyboardDimensions.Heights value : s.modeHeights) {
+                heights.put(new JSONObject().put("typingHeight", value.typing).put("bottomHeight", value.bottom)
+                    .put("suggestionsHeight", value.suggestions).put("modesHeight", value.modes));
+            }
             JSONObject settings = new JSONObject()
                 .put("mode", s.mode).put("language", s.language).put("recent", s.recent)
                 .put("adaptive", s.adaptive).put("flick", s.flick)
-                .put("typingHeight", s.typingHeight).put("bottomHeight", s.bottomHeight)
-                .put("suggestionsHeight", s.suggestionsHeight).put("modesHeight", s.modesHeight)
+                .put("modeHeights", heights)
                 .put("fontSize", s.fontSize).put("spacing", s.spacing).put("trace", s.trace)
                 .put("editShortcuts", s.editShortcuts).put("tools", s.tools).put("releaseSpace", s.releaseSpace).put("centerSpace", s.centerSpace)
                 .put("learn", s.learn)
@@ -181,14 +188,14 @@ final class Profile {
         s.adaptive = bounded(cfg, "adaptive", s.adaptive, 0, 100);
         s.flick = bounded(cfg, "flick", s.flick, 10, 90);
         int legacyHeight = bounded(cfg, "height", 270, 205, 360);
-        s.typingHeight = bounded(cfg, "typingHeight", KeyboardDimensions.typingFromLegacyHeight(legacyHeight),
-            KeyboardDimensions.MIN_TYPING, KeyboardDimensions.MAX_TYPING);
-        s.bottomHeight = bounded(cfg, "bottomHeight", s.bottomHeight,
-            KeyboardDimensions.MIN_BOTTOM, KeyboardDimensions.MAX_BOTTOM);
-        s.suggestionsHeight = bounded(cfg, "suggestionsHeight", s.suggestionsHeight,
-            KeyboardDimensions.MIN_BAR, KeyboardDimensions.MAX_BAR);
-        s.modesHeight = bounded(cfg, "modesHeight", s.modesHeight,
-            KeyboardDimensions.MIN_BAR, KeyboardDimensions.MAX_BAR);
+        KeyboardDimensions.Heights shared = readHeights(cfg, new KeyboardDimensions.Heights(
+            KeyboardDimensions.typingFromLegacyHeight(legacyHeight), KeyboardDimensions.DEFAULT_BOTTOM,
+            KeyboardDimensions.DEFAULT_SUGGESTIONS, KeyboardDimensions.DEFAULT_MODES));
+        JSONArray modeHeights = cfg.optJSONArray("modeHeights");
+        for (int i = 0; i < s.modeHeights.length; i++) {
+            JSONObject custom = modeHeights == null ? null : modeHeights.optJSONObject(i);
+            s.modeHeights[i] = readHeights(custom == null ? cfg : custom, shared);
+        }
         s.fontSize = bounded(cfg, "fontSize", s.fontSize, 11, 32);
         s.spacing = bounded(cfg, "spacing", s.spacing, 0, 22);
         s.trace = cfg.optBoolean("trace", s.trace);
@@ -256,6 +263,14 @@ final class Profile {
         state = restored;
         visualChange();
         flush();
+    }
+
+    private static KeyboardDimensions.Heights readHeights(JSONObject values, KeyboardDimensions.Heights base) {
+        return new KeyboardDimensions.Heights(
+            bounded(values, "typingHeight", base.typing, KeyboardDimensions.MIN_TYPING, KeyboardDimensions.MAX_TYPING),
+            bounded(values, "bottomHeight", base.bottom, KeyboardDimensions.MIN_BOTTOM, KeyboardDimensions.MAX_BOTTOM),
+            bounded(values, "suggestionsHeight", base.suggestions, KeyboardDimensions.MIN_BAR, KeyboardDimensions.MAX_BAR),
+            bounded(values, "modesHeight", base.modes, KeyboardDimensions.MIN_BAR, KeyboardDimensions.MAX_BAR));
     }
 
     private static int bounded(JSONObject cfg, String key, int fallback, int min, int max) {
